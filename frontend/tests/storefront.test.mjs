@@ -444,6 +444,8 @@ test("registration blocks invalid input and clears associated errors after corre
     await page.goto(base + "/register");
     const form = page.locator("form").filter({ has: page.getByRole("button", { name: "ساخت حساب" }) });
     const phone = form.getByLabel("شماره موبایل");
+    const hint = await phone.getAttribute("aria-describedby");
+    assert.match(await page.evaluate(id => document.getElementById(id)?.textContent, hint), /09.*\+98.*پیش‌شمارهٔ کشور/);
     const password = form.getByLabel("گذرواژه", { exact: true });
     const confirmation = form.getByLabel("تکرار گذرواژه");
     const email = form.getByLabel("ایمیل");
@@ -459,7 +461,7 @@ test("registration blocks invalid input and clears associated errors after corre
     await email.press("Enter");
     for (const field of [phone, password, confirmation, email]) {
       assert.equal(await field.getAttribute("aria-invalid"), "true");
-      const message = await field.getAttribute("aria-describedby");
+      const message = (await field.getAttribute("aria-describedby")).split(" ").at(-1);
       assert.ok(await page.evaluate(id => document.getElementById(id)?.textContent, message));
     }
     assert.equal(actions, 0);
@@ -468,6 +470,7 @@ test("registration blocks invalid input and clears associated errors after corre
     await password.fill("Valid-regression-289!");
     await confirmation.fill("Valid-regression-289!");
     for (const field of [phone, password, confirmation, email]) assert.equal(await field.getAttribute("aria-invalid"), null);
+    assert.equal(await phone.getAttribute("aria-describedby"), hint);
   } finally { await page.close(); }
 });
 

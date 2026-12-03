@@ -11,8 +11,9 @@ export function FieldInput({ field }: { field: Field }) {
   const id = useId();
   const error = useContext(FieldErrors)[field.name];
   const v = field.value;
+  const phoneHint = field.type === "tel" ? id + "-hint" : undefined;
   const props = { name: field.name, required: field.required, "aria-invalid": error ? true : undefined,
-    "aria-describedby": error ? id : undefined };
+    "aria-describedby": [phoneHint, error ? id : undefined].filter(Boolean).join(" ") || undefined };
   const feedback = error && <span id={id} className="field-error" role="alert">{error}</span>;
   const options = field.options ?? [];
   if (field.type === "hidden") return <input type="hidden" name={field.name} value={String(v ?? "")}/>;
@@ -25,7 +26,9 @@ export function FieldInput({ field }: { field: Field }) {
     <input {...props} aria-label={field.label} type={field.reveal ? "text" : field.type ?? "text"} autoComplete={field.autoComplete}
       defaultValue={field.type === "file" ? undefined : String(v ?? "")} min={field.min} max={field.max}
       step={field.type === "number" ? (field.step ?? (field.name.includes("price") ? "0.01" : "1")) : undefined}
-      accept={field.type === "file" ? imageTypes : undefined}/>}</label>{feedback}</div>;
+      accept={field.type === "file" ? imageTypes : undefined}/>}</label>
+    {phoneHint && <small id={phoneHint}>شمارهٔ ایران را با <bdi dir="ltr">09</bdi> یا <bdi dir="ltr">+98</bdi> وارد کنید. برای کشورهای دیگر، <bdi dir="ltr">+</bdi> و پیش‌شمارهٔ کشور را ابتدای شماره بنویسید.</small>}
+    {feedback}</div>;
 }
 
 export function ValidatedForm({ fields, afterFields, label, className, submit, disabled = false, icon, pressed, successClassName }: {
