@@ -134,7 +134,7 @@ test("Registration reports validation, then login establishes a session and logo
     await page.getByRole("alert").filter({ hasText: "تکرار گذرواژه یکسان نیست" }).waitFor();
     await page.getByLabel("تکرار گذرواژه", { exact: true }).fill(password);
     await submit.click();
-    await page.getByRole("alert").waitFor();
+    await page.getByRole("alert").filter({ hasText: "شماره موبایل ایران یا شماره بین‌المللی معتبر وارد کنید" }).waitFor();
     assert.ok(await submit.isEnabled());
     await phoneInput.fill(newPhone);
     await submit.click();

@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction, type ThunkAction, type UnknownAction } from "@reduxjs/toolkit";
 import type { QueryClient } from "@tanstack/react-query";
+import type { FormResult } from "@/lib/form-validation";
 import { queryKeys } from "@/infrastructure/query/keys";
 import { createAccount, currentUser, endSession, startSession, type User } from "@/app/session-actions";
 import type { RootState } from "@/state/store";
@@ -72,30 +73,30 @@ export const refreshSession = (source: "manual" | "mount" | "visibility" = "manu
 };
 export const initializeAuth = () => refreshSession("mount");
 
-export const loginUser = (phone: string, password: string): Thunk<boolean> => async (dispatch, getState, queryClient) => {
-  if (getState().auth.isLoading) return false;
+export const loginUser = (phone: string, password: string): Thunk<FormResult> => async (dispatch, getState, queryClient) => {
+  if (getState().auth.isLoading) return {};
   dispatch(auth.actions.loading());
   try {
     const result = await withSessionLock(() => startSession(phone, password));
     if (result.user) queryClient.removeQueries({ queryKey: queryKeys.account });
     dispatch(auth.actions.finish({ user: result.user ?? null, error: result.error, checkedAt: Date.now() }));
-    return !!result.user;
+    return { error: result.error };
   } catch {
     dispatch(auth.actions.finish({ user: null, error: "ورود موقتاً در دسترس نیست." }));
-    return false;
+    return { error: "ورود موقتاً در دسترس نیست." };
   }
 };
 
-export const registerUser = (form: FormData): Thunk<boolean> => async (dispatch, getState) => {
-  if (getState().auth.isLoading) return false;
+export const registerUser = (form: FormData): Thunk<FormResult & { registered?: boolean }> => async (dispatch, getState) => {
+  if (getState().auth.isLoading) return {};
   dispatch(auth.actions.loading());
   try {
     const result = await createAccount(form);
     dispatch(auth.actions.finish({ user: null, error: result.error }));
-    return !!result.registered;
+    return result;
   } catch {
     dispatch(auth.actions.finish({ user: null, error: "ثبت‌نام موقتاً در دسترس نیست." }));
-    return false;
+    return { error: "ثبت‌نام موقتاً در دسترس نیست." };
   }
 };
 

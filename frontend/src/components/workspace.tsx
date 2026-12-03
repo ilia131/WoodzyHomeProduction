@@ -4,6 +4,7 @@ export { DataTable, value } from "@/shared/ui/data-table";
 import Link from "next/link";
 import { RenewSessionButton } from "@/features/auth/customer-auth";
 import type { ReactNode } from "react";
+import { ActionForm } from "./validated-form";
 import { mutate } from "@/app/account-actions";
 import { Crumbs, LinkButton } from "./storefront";
 import type { Field, OperationKey } from "@/features/operations";
@@ -35,14 +36,9 @@ export async function ApiTable({ endpoint, columns, actions, page = 1, route }: 
     return <><DataTable rows={rows} columns={columns} actions={actions}/>{route && (next || previous) && <nav className="pagination" aria-label="صفحه‌بندی"><span>{number.format(page)}</span>{previous && <Link href={route + (route.includes("?") ? "&" : "?") + "page=" + (page - 1)}>صفحه قبل</Link>}{next && <Link href={route + (route.includes("?") ? "&" : "?") + "page=" + (page + 1)}>صفحه بعد</Link>}</nav>}</>;
   } catch (error) { return <ServiceIssue error={error}/>; }
 }
-export function FieldInput({ field }: { field: Field }) {
-  const v = field.value;
-  if (field.type === "hidden") return <input type="hidden" name={field.name} value={String(v ?? "")}/>;
-  if (field.type === "checkbox") return <label className="checkbox-field"><input name={field.name} type="checkbox" defaultChecked={Boolean(v)}/>{field.label}</label>;
-  return <label>{field.label}{field.type === "select" ? <select name={field.name} aria-label={field.label} required={field.required} defaultValue={String(v ?? "")}>{field.options?.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select> : field.type === "textarea" ? <textarea name={field.name} aria-label={field.label} defaultValue={String(v ?? "")} rows={4} required={field.required}/> : <input name={field.name} aria-label={field.label} type={field.type ?? "text"} defaultValue={field.type === "file" ? undefined : String(v ?? "")} required={field.required} min={field.min} accept={field.type === "file" ? "image/jpeg,image/png,image/webp" : undefined} step={field.type === "number" ? 1 : undefined}/>}</label>;
-}
 export function MutationForm({ operation, id = "", returnTo, fields = [], label }: { operation: OperationKey; id?: string; returnTo: string; fields?: Field[]; label: string }) {
-  return <form action={mutate.bind(null, operation, id, returnTo)} className={fields.some(f => f.type !== "hidden") ? "workspace-form" : "inline-form"}>{fields.map(field => <FieldInput field={field} key={field.name}/>)}<button className="button">{label}</button></form>;
+  return <ActionForm action={mutate.bind(null, operation, id, returnTo)} fields={fields} label={label}
+    className={fields.some(field => field.type !== "hidden") ? "workspace-form" : "inline-form"}/>;
 }
 export function ConnectionRequired() {
   return <div className="empty">برای استفاده از امکانات حساب، فروشگاه باید به بک‌اند متصل باشد.<div><LinkButton href="/products" secondary>مرور محصولات</LinkButton></div></div>;

@@ -417,3 +417,109 @@ test("Dashboard is lazy, private and reuses its TanStack Query cache across navi
     await staff.close();
   }
 });
+
+test("protected dashboard redirects guests and removes guest UI after login", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(base + "/dashboard?source=qa");
+    await page.waitForURL(url => url.pathname === "/login" && url.searchParams.get("next") === "/account/dashboard");
+    assert.equal(await page.getByRole("heading", { name: "داشبورد", exact: true }).count(), 0);
+    if (!live) return;
+    await fillLogin(page, process.env.WOODZY_TEST_STAFF_PHONE, process.env.WOODZY_TEST_STAFF_PASSWORD);
+    await page.waitForURL("**/account/dashboard");
+    await page.getByText("خوش آمدید", { exact: false }).waitFor();
+    assert.equal(await page.locator('main input[name="password"]').count(), 0);
+    assert.equal(await page.getByRole("link", { name: "ورود و ثبت‌نام" }).count(), 0);
+    await page.goto(base + "/register");
+    await page.waitForURL("**/account/dashboard");
+    await page.reload();
+    await page.getByText("خوش آمدید", { exact: false }).waitFor();
+    assert.equal(await page.locator('main input[name="password"]').count(), 0);
+  } finally { await page.close(); }
+});
+
+test("registration blocks invalid input and clears associated errors after correction", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(base + "/register");
+    const form = page.locator("form").filter({ has: page.getByRole("button", { name: "ساخت حساب" }) });
+    const phone = form.getByLabel("شماره موبایل");
+    const password = form.getByLabel("گذرواژه", { exact: true });
+    const confirmation = form.getByLabel("تکرار گذرواژه");
+    const email = form.getByLabel("ایمیل");
+    let actions = 0;
+    page.on("request", request => { if (request.method() === "POST" && request.headers()["next-action"]) actions++; });
+    await form.getByRole("button", { name: "ساخت حساب" }).click();
+    assert.equal(await phone.getAttribute("aria-invalid"), "true");
+    assert.equal(await phone.evaluate(input => input === document.activeElement), true);
+    await phone.fill("123");
+    await password.fill("short");
+    await confirmation.fill("different");
+    await email.fill("invalid");
+    await email.press("Enter");
+    for (const field of [phone, password, confirmation, email]) {
+      assert.equal(await field.getAttribute("aria-invalid"), "true");
+      const message = await field.getAttribute("aria-describedby");
+      assert.ok(await page.evaluate(id => document.getElementById(id)?.textContent, message));
+    }
+    assert.equal(actions, 0);
+    await phone.fill("۰۹۱۲۳۴۵۶۷۸۹");
+    await email.fill("test@example.org");
+    await password.fill("Valid-regression-289!");
+    await confirmation.fill("Valid-regression-289!");
+    for (const field of [phone, password, confirmation, email]) assert.equal(await field.getAttribute("aria-invalid"), null);
+  } finally { await page.close(); }
+});
+
+test("product quantity rejects fractions and out-of-range values, then submits", async () => {
+  const page = await browser.newPage();
+  try {
+    await page.goto(base + product);
+    const form = page.locator("form").filter({ has: page.getByRole("button", { name: "افزودن به سبد خرید" }) });
+    const quantity = form.getByLabel("تعداد");
+    for (const invalid of ["0", "100", "2.5"]) {
+      await quantity.fill(invalid);
+      await quantity.press("Enter");
+      assert.equal(await quantity.getAttribute("aria-invalid"), "true");
+    }
+    await quantity.fill("2");
+    assert.equal(await quantity.getAttribute("aria-invalid"), null);
+    await form.getByRole("button", { name: "افزودن به سبد خرید" }).click();
+    await form.getByRole("status").filter({ hasText: "محصول در سبد خرید ثبت شد" }).waitFor();
+  } finally { await page.close(); }
+});
+
+test("registration preserves inputs on API rejection and prevents duplicate submission while pending", { skip: !live }, async () => {
+  const page = await browser.newPage();
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  try {
+    await page.goto(base + "/register");
+    const phone = page.getByLabel("شماره موبایل");
+    await phone.fill(process.env.WOODZY_TEST_STAFF_PHONE);
+    await page.getByLabel("نام", { exact: true }).fill("نام آزمایش");
+    await page.getByLabel("گذرواژه", { exact: true }).fill(process.env.WOODZY_TEST_STAFF_PASSWORD);
+    await page.getByLabel("تکرار گذرواژه").fill(process.env.WOODZY_TEST_STAFF_PASSWORD);
+    let submissions = 0;
+    await page.route("**/register", async route => {
+      if (route.request().method() === "POST") {
+        submissions++;
+        await blocked;
+      }
+      await route.continue();
+    });
+    await page.getByRole("button", { name: "ساخت حساب" }).click();
+    const pending = page.getByRole("button", { name: "در حال ارسال…" });
+    await pending.waitFor();
+    assert.equal(await pending.isDisabled(), true);
+    release();
+    await page.locator("form").getByRole("alert").filter({ hasText: "اطلاعات فرم پذیرفته نشد" }).waitFor();
+    assert.equal(submissions, 1);
+    assert.equal(await phone.inputValue(), process.env.WOODZY_TEST_STAFF_PHONE);
+    assert.equal(await page.getByLabel("نام", { exact: true }).inputValue(), "نام آزمایش");
+    assert.equal(await page.getByRole("button", { name: "ساخت حساب" }).isEnabled(), true);
+  } finally {
+    release();
+    await page.close();
+  }
+});

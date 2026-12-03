@@ -4,13 +4,13 @@ import { djangoRequest as api } from "@/infrastructure/api/server-api";
 import { markDashboardChanged } from "@/lib/dashboard-revision";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { apiFormError, type FormResult } from "@/lib/form-validation";
 import { demo } from "@/lib/catalog";
 import { showcaseProducts } from "@/lib/showcase";
 
 const sessionOptions = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production" && !demo, path: "/" };
 
-export async function saveFavorite(form: FormData) {
+export async function saveFavorite(form: FormData): Promise<FormResult | void> {
   const id = Number(form.get("product"));
   if (!Number.isSafeInteger(id) || id < 1) return;
   const remove = form.get("remove") === "true";
@@ -23,12 +23,12 @@ export async function saveFavorite(form: FormData) {
     jar.set("woodzy-demo-favorites", [...ids].join(","), sessionOptions);
   } else {
     const access = jar.get("woodzy-access")?.value;
-    if (!access) redirect("/favorites");
+    if (!access) return { destination: "/favorites" };
     const response = await api("favorites/" + id + "/", {
       method: remove ? "DELETE" : "POST", headers: { Authorization: "Bearer " + access },
     });
-    if ([401, 403].includes(response.status)) redirect("/favorites");
-    if (!response.ok) throw new Error("به‌روزرسانی علاقه‌مندی ممکن نبود.");
+    if (response.status === 401) return { destination: "/favorites" };
+    if (!response.ok) return apiFormError(response.status);
     await markDashboardChanged();
   }
   revalidatePath("/", "layout");

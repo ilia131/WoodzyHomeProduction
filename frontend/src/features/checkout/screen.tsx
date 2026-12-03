@@ -27,7 +27,7 @@ async function CheckoutDetails() {
   const [cart, addresses] = await Promise.all([getCart(), list("addresses/")]);
   return <Panel title="تأیید اطلاعات سفارش"><DataTable rows={cart.results} columns={cartColumns}/><p>جمع فعلی {toman(String(cart.summary.subtotal))}</p>
     {!addresses.rows.length ? <LinkButton href="/account/profile">ثبت آدرس</LinkButton> : cart.summary.available_item_count > 0 ?
-      <MutationForm operation="order" returnTo="/checkout/details" label="ثبت سفارش" fields={[{ name: "address_id", label: "آدرس تحویل", type: "select", value: String(addresses.rows.find(row => row.is_default)?.id ?? ""), options: addresses.rows.map(row => [String(row.id), String(row.address_line)]), required: true }]}/>
+      <MutationForm operation="order" returnTo="/checkout/details" label="ثبت سفارش" fields={[{ name: "address_id", label: "آدرس تحویل", type: "select", value: String(addresses.rows.find(row => row.is_default)?.id ?? addresses.rows[0]?.id ?? ""), options: addresses.rows.map(row => [String(row.id), String(row.address_line)]), required: true }]}/>
       : <p>سبد شما کالای قابل سفارش ندارد.</p>}
   </Panel>;
 }
@@ -40,7 +40,7 @@ async function PaymentSelection({ query }: { query: Query }) {
   return <Panel title={"پرداخت سفارش " + order.order_number}><p>{toman(String(order.total_amount))}</p>
     {order.status === "pending_payment" && mockCheckout ? <MutationForm operation="payment" returnTo={"/checkout/payment?order=" + orderId} label="شروع پرداخت آزمایشی" fields={[
       { name: "order_id", label: "", type: "hidden", value: orderId }, { name: "idempotency_key", label: "", type: "hidden", value: randomUUID() },
-      { name: "provider", label: "درگاه", type: "select", options: [["mock", "درگاه آزمایشی"]], value: "mock" },
+      { name: "provider", label: "درگاه", type: "select", required: true, options: [["mock", "درگاه آزمایشی"]], value: "mock" },
     ]}/> : <p>{order.status === "pending_payment" ? "درگاه پرداخت در دسترس نیست." : "وضعیت سفارش " + value(order, "status")}</p>}</Panel>;
 }
 async function PaymentResult({ query }: { query: Query }) {
@@ -50,7 +50,7 @@ async function PaymentResult({ query }: { query: Query }) {
   return <Panel title="وضعیت تأییدشده توسط فروشگاه"><DataTable rows={[payment]} columns={paymentColumns}/>
     <Link className="inline-link" href={"/checkout/result?id=" + id}>بررسی دوباره وضعیت</Link>
     {mockCheckout && payment.provider === "mock" && ["pending","created","processing"].includes(String(payment.status)) && <MutationForm operation="simulate" id={id} returnTo={"/checkout/result?id=" + id} label="ارسال سناریوی آزمایشی" fields={[
-      { name: "scenario", label: "سناریوی درگاه آزمایشی", type: "select", options: [["success","موفق"],["failure","ناموفق"],["cancel","لغو"],["timeout","اتمام مهلت"]], value: "success" },
+      { name: "scenario", label: "سناریوی درگاه آزمایشی", type: "select", required: true, options: [["success","موفق"],["failure","ناموفق"],["cancel","لغو"],["timeout","اتمام مهلت"]], value: "success" },
     ]}/>}
   </Panel>;
 }

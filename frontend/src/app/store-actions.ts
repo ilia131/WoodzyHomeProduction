@@ -3,6 +3,7 @@
 import { djangoRequest as api } from "@/infrastructure/api/server-api";
 import { redirect } from "next/navigation";
 import { demo } from "@/lib/catalog";
+import { apiFormError, type FormResult } from "@/lib/form-validation";
 import { authorized, BackendError } from "@/lib/private-api";
 
 const flows = {
@@ -15,27 +16,24 @@ const flows = {
   newsletterCode: ["store/newsletter/confirm/", ["token"], "/", false],
 } as const;
 
-export async function submitStoreForm(flow: keyof typeof flows, form: FormData) {
+export async function submitStoreForm(flow: keyof typeof flows, form: FormData): Promise<FormResult> {
   if (!Object.hasOwn(flows, flow)) redirect("/");
   const [endpoint, fields, path, privateForm] = flows[flow];
   const anchor = flow === "contact" ? "#contact" : path === "/" ? "#newsletter" : "";
   const payload = Object.fromEntries(fields.map(name => [name, String(form.get(name) ?? "")]));
-  let result = "unavailable";
-  if (!demo) {
-    try {
-      if (privateForm) {
-        await authorized(endpoint, "POST", payload);
-        result = flow;
-      } else {
-        const response = await api(endpoint, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
-        });
-        result = response.ok ? flow : String(response.status);
-      }
-    } catch (error) {
-      if (error instanceof BackendError) result = String(error.status);
+  if (demo) return apiFormError(503);
+  try {
+    if (privateForm) {
+      await authorized(endpoint, "POST", payload);
+    } else {
+      const response = await api(endpoint, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+      });
+      if (!response.ok) return apiFormError(response.status, await response.json().catch(() => undefined));
     }
+  } catch (error) {
+    return error instanceof BackendError ? apiFormError(error.status, error.details) : apiFormError(503);
   }
-  const destination = flow === "recovery" ? (result === "recovery" ? "/reset-password" : "/forgot-password") : flow === "reset" ? "/reset-password" : path;
-  redirect(destination + "?store=" + encodeURIComponent(result) + anchor);
+  const destination = flow === "recovery" || flow === "reset" ? "/reset-password" : path;
+  return { destination: destination + "?store=" + encodeURIComponent(flow) + anchor };
 }

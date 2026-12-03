@@ -322,3 +322,9 @@ input, select { color: var(--text); }
 .guest-lines li { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .guest-lines input { width: 65px; }
 .store-toast { position: fixed; z-index: 20; inset-block-end: 16px; inset-inline-end: 12px; max-width: calc(100vw - 24px); padding: 10px 16px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-small); pointer-events: none; }
+
+.field-error { display: block; color: #a4261d; font-size: 0.875rem; }
+[aria-invalid="true"] { outline: 1px solid #a4261d; }
+.header-search .field-error { position: absolute; top: 100%; inset-inline-start: 0; z-index: 5; background: var(--surface); padding: 4px 8px; }
+.workspace-form > div { min-width: 0; }
+.header-search .field-error + .suggestions { top: calc(100% + 26px); }

@@ -1,6 +1,7 @@
 "use server";
 
 import { djangoRequest as api } from "@/infrastructure/api/server-api";
+import { apiFormError, type FormResult } from "@/lib/form-validation";
 import { cookies } from "next/headers";
 import { clearSession, refreshSession, revokeSession, saveSession, sessionCookie } from "@/lib/session";
 
@@ -49,7 +50,7 @@ export async function startSession(phone: string, password: string) {
   return user ? { user } : { error: "دسترسی به این برنامه تأیید نشد." };
 }
 
-export async function createAccount(form: FormData) {
+export async function createAccount(form: FormData): Promise<FormResult & { registered?: boolean }> {
   if (admin()) return { error: "ثبت حساب در پنل مدیریت مجاز نیست." };
   const password = String(form.get("password") ?? "");
   if (password !== form.get("confirmation")) return { error: "تکرار گذرواژه یکسان نیست." };
@@ -60,9 +61,7 @@ export async function createAccount(form: FormData) {
   if (response.status === 429) return { error: "درخواست‌های ثبت‌نام زیاد است." };
   if (response.status >= 500) return { error: "ثبت‌نام موقتاً در دسترس نیست." };
   const body: unknown = await response.json().catch(() => null);
-  const details = body && typeof body === "object" ? Object.values(body).flat()
-    .filter((value): value is string => typeof value === "string").slice(0, 4).join(" ") : "";
-  return { error: details || "اطلاعات ثبت‌نام را بررسی کنید." };
+  return apiFormError(response.status, body);
 }
 
 export async function endSession() {

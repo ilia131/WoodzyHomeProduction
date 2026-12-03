@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { randomUUID } from "node:crypto";
 import { ApiTable, DataTable, MutationForm, Panel, ServiceIssue } from "@/components/workspace";
+import { QueryInput, QueryForm, QuerySelect, QuerySubmit } from "@/components/query-form";
 import { LinkButton } from "@/components/storefront";
 import { authorized, list, type Row } from "@/lib/private-api";
 import { first } from "@/lib/catalog";
@@ -15,7 +16,10 @@ const identify = (value: Row) => String(value.id);
 const rowId = (query: Query) => { const id = first(query.id); return /^[1-9]\d{0,15}$/.test(id) ? id : ""; };
 const lookup = (route: string, search: string) => route + (search ? "?q=" + encodeURIComponent(search) : "");
 function SearchAdmin({ path, value, label }: { path: string; value: string; label: string }) {
-  return <form action={path} className="search-form"><label className="field"><input name="q" aria-label={label} placeholder={label} defaultValue={value} maxLength={100}/></label><button className="button">جست‌وجو</button></form>;
+  return <QueryForm action={path} className="search-form" fields={[{ name: "q", label, maxLength: 100 }]}>
+    <label className="field"><QueryInput name="q" aria-label={label} placeholder={label} defaultValue={value}/></label>
+    <QuerySubmit>جست‌وجو</QuerySubmit>
+  </QueryForm>;
 }
 function listed(path: string, query: Query, searchKey = "search") {
   const q = first(query.q).trim().slice(0, 100);
@@ -31,9 +35,9 @@ function Products({ query }: { query: Query }) {
     <ApiTable endpoint={"admin/products/" + args.endpoint} route={args.route} page={args.page} columns={productColumns} actions={p => <Link className="inline-link" href={"/admin/editor?id=" + p.id}>ویرایش</Link>}/></Panel>;
 }
 const productFields = (options: [string,string][], row?: Row): Field[] => [
-  { name: "title", label: "عنوان", required: true }, ...(!row ? [{name: "slug", label: "نشانی محصول", required: true}] : []),
+  { name: "title", label: "عنوان", maxLength: 200, required: true }, ...(!row ? [{name: "slug", label: "نشانی محصول", maxLength: 220, required: true}] : []),
   { name: "sku", label: "شناسه کالا", required: true }, { name: "short_description", label: "توضیح کوتاه", required: true },
-  { name: "description", label: "توضیحات", type: "textarea", required: true }, { name: "price", label: "قیمت", required: true }, { name: "discount_price", label: "قیمت تخفیف" },
+  { name: "description", label: "توضیحات", type: "textarea", required: true }, { name: "price", label: "قیمت", type: "number", min: 0.01, required: true }, { name: "discount_price", label: "قیمت تخفیف", type: "number", min: 0 },
   { name: "category", label: "دسته", type: "select", options, required: true }, { name: "main_image", label: "تصویر اصلی", type: "file" },
   { name: "is_active", label: "فعال", type: "checkbox" }, { name: "is_featured", label: "ویژه", type: "checkbox" },
   ...(!row ? [{ name: "stock", label: "موجودی اولیه", type: "number", value: 0, min: 0 }] : []),
@@ -82,7 +86,7 @@ async function SEOEditor({ entityId, isCategory = false }: { entityId: string; i
         ["focus_keyword","کلیدواژهٔ اصلی"],["secondary_keywords","کلیدواژه‌های فرعی"],["canonical_url","نشانی Canonical"],
         ["og_title","عنوان اشتراک‌گذاری"],["og_description","توضیح اشتراک‌گذاری"],
         ...(!isCategory ? [["main_image_alt_text","متن جایگزین تصویر اصلی"]] : []),
-      ].map(([name,label]) => ({name,label,value:String(row?.[name] ?? "")})),
+      ].map(([name,label]) => ({name,label,type: name === "canonical_url" ? "url" as const : undefined,value:String(row?.[name] ?? "")})),
       {name:"og_image",label:"تصویر اشتراک‌گذاری",type:"file"},
       {name:"robots_index",label:"نمایه‌سازی",type:"checkbox",value:row?.robots_index !== false},
       {name:"robots_follow",label:"دنبال کردن پیوندها",type:"checkbox",value:row?.robots_follow !== false},
@@ -100,7 +104,7 @@ async function SEOEditor({ entityId, isCategory = false }: { entityId: string; i
   } catch (error) { return <Panel title={title}><ServiceIssue error={error}/></Panel>; }
 }
 const categoryFields = (groups: Row[], r: Row = {}): Field[] => [
-  {name:"name",label:"نام",value:String(r.name ?? ""),required:true}, {name:"slug",label:"نشانی",value:String(r.slug ?? ""),required:true},
+  {name:"name",label:"نام",maxLength:160,value:String(r.name ?? ""),required:true}, {name:"slug",label:"نشانی",maxLength:180,value:String(r.slug ?? ""),required:true},
   {name:"description",label:"توضیح",type:"textarea",value:String(r.description ?? "")},
   {name:"parent",label:"والد",type:"select",value:String(r.parent ?? ""),options:[["","بدون والد"],...groups.filter(g => g.id !== r.id).map((g): [string,string] => [String(g.id),String(g.name)])]},
   {name:"image",label:"تصویر",type:"file"}, {name:"is_active",label:"فعال",type:"checkbox",value:r.is_active !== false},
@@ -117,7 +121,7 @@ async function Inventory({ query }: { query: Query }) {
   const id = rowId(query);
   const selected = id ? await authorized("admin/products/" + id + "/") : null;
   return <><Panel title="اصلاح موجودی">{selected && <><p>{selected.title} · موجودی {selected.stock}</p><MutationForm operation="stock" id={id} returnTo={"/admin/inventory?id=" + id} label="ثبت تغییر موجودی" fields={[
-    {name:"operation_id",label:"",type:"hidden",value:randomUUID()},{name:"delta",label:"تغییر تعداد (مثبت یا منفی)",type:"number",required:true},
+    {name:"operation_id",label:"",type:"hidden",value:randomUUID()},{name:"delta",label:"تغییر تعداد (مثبت یا منفی)",type:"number",min:-2147483647,required:true},
   ]}/></>}
   <ApiTable endpoint="admin/products/" route="/admin/inventory" page={readPage(query)} columns={productColumns} actions={row => <Link href={"/admin/inventory?id=" + row.id}>انتخاب کالا</Link>}/></Panel>
   <Panel title="دفتر تغییرات موجودی"><ApiTable endpoint={"admin/inventory/movements/" + (id ? "?product_id_snapshot=" + id : "")} columns={[["product_id_snapshot","کالا"],["order_id","سفارش"],["kind","نوع"],["available_delta","تغییر"],["created_at","زمان"]]}/></Panel></>;
@@ -169,7 +173,7 @@ async function RankingSettings() {
       ["affordability","قیمت مناسب"], ["freshness","تازگی"], ["featured","ویژه"],
     ];
     return <MutationForm operation="rankingWeights" id={identify(weights)} returnTo="/admin/settings"
-      fields={fields.map(([name,label]) => ({name,label,value:String(weights[name] ?? "")}))} label="ذخیره وزن‌های رتبه‌بندی"/>;
+      fields={fields.map(([name,label]) => ({name,label,type:"number",min:0,max:100,required:true,value:String(weights[name] ?? "")}))} label="ذخیره وزن‌های رتبه‌بندی"/>;
   } catch (error) { return <ServiceIssue error={error}/>; }
 }
 
@@ -192,12 +196,15 @@ async function SEOAudit({ query }: { query: Query }) {
       await authorized("admin/seo-audit/?" + params);
     const labels = { total: "کل محصولات", complete: "کامل", completion_percentage: "درصد تکمیل" };
     return <Panel title="ممیزی سئوی محصولات">
-      <form action="/admin/settings" className="workspace-form">
-        <label>محصول<input name="seo_search" defaultValue={search}/></label>
-        <label>وضعیت<select name="seo_status" defaultValue={status}><option value="">همه</option>
-          {Object.entries(seoWarnings).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-        <button className="button">اعمال فیلتر</button>
-      </form>
+      <QueryForm action="/admin/settings" className="workspace-form" fields={[
+        { name: "seo_search", label: "محصول", maxLength: 100 },
+        { name: "seo_status", label: "وضعیت", type: "select", options: Object.entries(seoWarnings) },
+      ]}>
+        <label>محصول<QueryInput name="seo_search" aria-label="محصول" defaultValue={search}/></label>
+        <label>وضعیت<QuerySelect name="seo_status" aria-label="وضعیت" defaultValue={status}><option value="">همه</option>
+          {Object.entries(seoWarnings).map(([key,label]) => <option key={key} value={key}>{label}</option>)}</QuerySelect></label>
+        <QuerySubmit>اعمال فیلتر</QuerySubmit>
+      </QueryForm>
       <dl>{Object.entries(data.summary).map(([key,count]) => <div key={key}>
         <dt>{labels[key as keyof typeof labels] || seoWarnings[key] || key}</dt><dd>{count}</dd></div>)}</dl>
       <DataTable rows={data.results.map(row => ({ ...row, warnings: row.warnings.map(code => seoWarnings[code] ?? code).join("، ") || "کامل" }))}
@@ -211,7 +218,16 @@ async function SEOAudit({ query }: { query: Query }) {
 }
 
 async function Settings({ query }: { query: Query }) {
-  const policyFields = [["favorite_weight","وزن علاقه‌مندی"],["view_weight","وزن بازدید"],["category_weight","وزن دسته"],["title_weight","وزن عنوان"],["description_weight","وزن توضیح"],["history_days","روزهای تاریخچه"],["min_viewed_products","حداقل محصول دیده‌شده"],["seed_limit","حد پیشنهاد اولیه"]];
+  const policyFields: Field[] = [
+    { name: "favorite_weight", label: "وزن علاقه‌مندی", min: 0, max: 100 },
+    { name: "view_weight", label: "وزن بازدید", min: 0, max: 100 },
+    { name: "category_weight", label: "وزن دسته", min: 0, max: 100 },
+    { name: "title_weight", label: "وزن عنوان", min: 0, max: 100, step: "any" },
+    { name: "description_weight", label: "وزن توضیح", min: 0, max: 100, step: "any" },
+    { name: "history_days", label: "روزهای تاریخچه", min: 1, max: 365 },
+    { name: "min_viewed_products", label: "حداقل محصول دیده‌شده", min: 1, max: 100 },
+    { name: "seed_limit", label: "حد پیشنهاد اولیه", min: 1, max: 100 },
+  ];
   let policy: Row | undefined;
   let policyError: unknown;
   try { policy = await authorized("admin/recommendation-settings/"); } catch (e) { policyError = e; }
@@ -222,7 +238,7 @@ async function Settings({ query }: { query: Query }) {
     <Panel title="محبوب‌ترین محصولات"><ApiTable endpoint="admin/reports/popular-products/" columns={[["title","محصول"],["favorite_count","علاقه‌مندی‌ها"],["view_count","بازدید"]]}/></Panel>
     <Panel title="دسته‌های محبوب"><ApiTable endpoint="admin/reports/popular-categories/" columns={[["name","دسته"],["description","توضیح"]]}/></Panel>
     <Panel title="وزن‌های رتبه‌بندی"><RankingSettings/></Panel>
-    <Panel title="تنظیمات پیشنهادها">{policy ? <MutationForm operation="recommendation" returnTo="/admin/settings" label="ذخیره تنظیمات" fields={policyFields.map(([name,label]) => ({name,label,value:String(policy[name] ?? "")}))}/> : <ServiceIssue error={policyError}/>}</Panel></>;
+    <Panel title="تنظیمات پیشنهادها">{policy ? <MutationForm operation="recommendation" returnTo="/admin/settings" label="ذخیره تنظیمات" fields={policyFields.map(field => ({ ...field, type: "number", required: true, value: String(policy[field.name] ?? "") }))}/> : <ServiceIssue error={policyError}/>}</Panel></>;
 }
 export async function adminSection(section: string, query: Query) {
   try {
